@@ -7,7 +7,7 @@
 
 1. [준비물](#1-준비물)
 2. [설치 (최초 1회)](#2-설치-최초-1회)
-3. [실행 방법 4가지](#3-실행-방법-4가지)
+3. [실행 방법 5가지](#3-실행-방법-5가지)
 4. [Streamlit 화면 사용법](#4-streamlit-화면-사용법)
 5. [AI 리뷰 모델 설정](#5-ai-리뷰-모델-설정)
 6. [CLI 사용법](#6-cli-사용법)
@@ -78,7 +78,7 @@ python cli.py --list-models  # 모델 프리셋 + Claude CLI 감지 결과
 
 ---
 
-## 3. 실행 방법 4가지
+## 3. 실행 방법 5가지
 
 ### A. Streamlit 웹 화면 (권장)
 
@@ -138,6 +138,21 @@ AI 리뷰를 쓰려면 Colab 왼쪽 🔑 **보안 비밀**에 키를 저장하�
 `APPLY_AI_SUGGESTIONS` 를 켜면 AI 자문 제안을 적용해 한 번 더 실행하고 두 결과를 차례로 보여줍니다.
 
 > 개발자용: `src/` 를 고친 뒤에는 `python tools/build_colab_cell.py` 로 셀을 다시 생성하세요. 테스트가 셀이 최신인지 검사합니다.
+
+### E. Rust 엔진 (단일 실행 파일 + 웹 대시보드)
+
+Python 없이 실행 파일 하나로 동작하는 판입니다. 같은 통계 엔진을 약 40배 빠르게 돌리고,
+공정 무작위 이력과 비교하는 **영가설 보정**을 추가로 제공합니다.
+
+1. https://rustup.rs 에서 Rust 를 설치합니다(Windows 는 `rustup-init.exe`).
+2. 빌드: `cd rust` → `cargo build --release` (처음 한 번, 1~2분)
+3. 저장소 루트에서 실행:
+   - `rust\target\release\lotto.exe` (Windows) / `rust/target/release/lotto` (macOS·Linux): 전체 하네스, 결과는 `outputs_rust/`
+   - `… lotto serve` → 브라우저에서 http://127.0.0.1:8787 (설정·모델 선택·업로드·AI 자문 적용 버튼)
+   - `… lotto run --null-sims 300`: 영가설 보정 포함
+   - `… lotto run --llm --provider claude_cli --claude-model sonnet`: AI 리뷰 (`.env` 설정 공유)
+
+VS Code 에서는 **터미널 → 작업 실행 → Rust: …** 작업을 쓰면 됩니다. 명령 전체와 영가설 보정 해석은 [rust/README.md](../rust/README.md) 를 보세요.
 
 ---
 

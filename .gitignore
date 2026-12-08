@@ -6,3 +6,4 @@ __pycache__/
 venv/
 outputs/*.tmp
 outputs/*.log
+rust/target/

@@ -26,6 +26,38 @@
       "command": "python -m pytest -q",
       "group": { "kind": "test", "isDefault": true },
       "problemMatcher": []
+    },
+    {
+      "label": "Rust: 빌드 (release)",
+      "type": "shell",
+      "command": "cargo build --release --manifest-path rust/Cargo.toml",
+      "group": "build",
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "Rust: 전체 하네스 실행",
+      "type": "shell",
+      "command": "cargo run --release --manifest-path rust/Cargo.toml -- run",
+      "problemMatcher": []
+    },
+    {
+      "label": "Rust: 영가설 보정 포함 실행",
+      "type": "shell",
+      "command": "cargo run --release --manifest-path rust/Cargo.toml -- run --null-sims 300",
+      "problemMatcher": []
+    },
+    {
+      "label": "Rust: 웹 대시보드 (127.0.0.1:8787)",
+      "type": "shell",
+      "command": "cargo run --release --manifest-path rust/Cargo.toml -- serve",
+      "isBackground": true,
+      "problemMatcher": []
+    },
+    {
+      "label": "Rust: 테스트",
+      "type": "shell",
+      "command": "cargo test --release --manifest-path rust/Cargo.toml",
+      "problemMatcher": ["$rustc"]
     }
   ]
 }
