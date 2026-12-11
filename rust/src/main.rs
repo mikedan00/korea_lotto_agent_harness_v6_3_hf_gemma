@@ -6,7 +6,7 @@ use lotto_harness::llm::{
     detect_claude_cli, get_llm_client, CLAUDE_MODEL_PRESETS, HF_MODEL_PRESETS, PROVIDERS,
 };
 use lotto_harness::review::apply_suggestions;
-use lotto_harness::{data, engine, nulltest, optimizer, output, server, strategies};
+use lotto_harness::{data, engine, nulltest, optimizer, output, quantum, server, strategies};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -50,6 +50,29 @@ enum Cmd {
     Models,
     /// 단계별 실행 시간 측정
     Bench(RunArgs),
+    /// 양자 계산 방식(QUBO: 전수 검증 · 양자 어닐링 · QAOA · Grover 최소값 탐색)으로 조합 선택
+    Quantum {
+        #[command(flatten)]
+        run: RunArgs,
+        #[arg(long, default_value_t = 64, help = "양자 어닐링 read 수")]
+        sqa_reads: usize,
+        #[arg(long, default_value_t = 14, help = "QAOA 큐비트 수 (8~20)")]
+        qaoa_qubits: usize,
+        #[arg(long, default_value_t = 3, help = "QAOA 층 수 p")]
+        qaoa_layers: usize,
+        #[arg(
+            long,
+            default_value_t = 13,
+            help = "Grover 큐비트 수 (데이터베이스 2^n)"
+        )]
+        grover_qubits: usize,
+        #[arg(
+            long,
+            default_value_t = 55,
+            help = "walk-forward 검증 회차 수 (0=끄기)"
+        )]
+        walk_forward: usize,
+    },
 }
 
 #[derive(Args, Clone)]
@@ -173,7 +196,9 @@ fn main() -> Result<()> {
     let cmd = cli.cmd.unwrap_or(Cmd::Run(cli.run.clone()));
     let threads = match &cmd {
         Cmd::Run(a) | Cmd::Backtest(a) | Cmd::CheckData(a) | Cmd::Bench(a) => a.threads,
-        Cmd::NullTest { run, .. } | Cmd::Serve { run, .. } => run.threads,
+        Cmd::NullTest { run, .. } | Cmd::Serve { run, .. } | Cmd::Quantum { run, .. } => {
+            run.threads
+        }
         Cmd::Models => None,
     };
     if let Some(t) = threads {
@@ -335,6 +360,45 @@ fn main() -> Result<()> {
                     c.model_label(),
                     c.available()
                 );
+            }
+        }
+        Cmd::Quantum {
+            run: a,
+            sqa_reads,
+            qaoa_qubits,
+            qaoa_layers,
+            grover_qubits,
+            walk_forward,
+        } => {
+            let cfg = a.config()?;
+            let owned = a.data_paths();
+            let refs: Vec<&std::path::Path> = owned.iter().map(|p| p.as_path()).collect();
+            let draws = data::load_history(&refs)?;
+            let target = if cfg.target_round > 0 {
+                cfg.target_round
+            } else {
+                draws.last().unwrap().round + 1
+            };
+            let o = quantum::QuantumOpts {
+                seed: cfg.seed,
+                sqa_reads,
+                qaoa_qubits: qaoa_qubits.clamp(8, 20),
+                qaoa_layers: qaoa_layers.clamp(1, 8),
+                grover_qubits: grover_qubits.clamp(6, 20),
+                n_sets: cfg.n_sets,
+                max_overlap: cfg.max_overlap,
+                walk_forward_folds: walk_forward
+                    .min(draws.len().saturating_sub(cfg.min_train_rounds)),
+            };
+            let r = quantum::run_quantum(&draws, target, &o, &progress);
+            std::fs::create_dir_all(&cfg.output_dir)?;
+            let path = std::path::Path::new(&cfg.output_dir).join("quantum_result.json");
+            std::fs::write(&path, serde_json::to_string_pretty(&r)?)?;
+            if a.json {
+                println!("{}", serde_json::to_string_pretty(&r)?);
+            } else {
+                print!("{}", output::quantum_summary(&r));
+                println!("\n산출물: {}", path.display());
             }
         }
         Cmd::Bench(a) => {

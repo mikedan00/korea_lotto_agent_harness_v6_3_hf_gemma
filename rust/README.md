@@ -33,6 +33,7 @@ VS Code 에서는 `터미널 → 작업 실행` 의 **Rust: …** 작업을 쓰�
 | `lotto null-test --sims 500` | 영가설 보정만 실행 |
 | `lotto backtest` | 전략별 walk-forward 백테스트 표 |
 | `lotto serve --port 8787` | 웹 대시보드 + JSON API |
+| `lotto quantum` | 양자 계산 방식(QUBO 전수 검증 · 양자 어닐링 · QAOA · Grover 최소값 탐색) + walk-forward 검증 → `quantum_result.json` |
 | `lotto check-data --data 새파일.xls` | 데이터 점검 (회차 범위, 누락 회차, 최근 회차) |
 | `lotto models` | 공급자/모델 프리셋, Claude CLI 감지, HF 토큰 설정 여부 |
 | `lotto bench` | 단계별 실행 시간 |
@@ -75,6 +76,36 @@ holdout edge 의 부트스트랩 CI 는 "가중치를 고른 과정" 자체의 �
 반대로 번호 1~9 가 두 배 잘 나오는 불공정 이력(통합 테스트 `audit_and_null_calibration_detect_biased_draws`)에서는
 판정이 `signal`, 영가설 보정 p 가 최소값(1/(S+1))으로 나옵니다. 즉 신호가 있으면 잡아냅니다.
 
+## 양자 계산 방식 (`lotto quantum`)
+
+번호 선택을 45큐비트 QUBO 로 쓰고, 같은 문제를 양자 알고리즘 3가지로 풀어 **전수 계산한 참 최적해**와 맞춰 봅니다.
+양자 하드웨어가 아니라 고전 컴퓨터에서 정확히 시뮬레이션합니다.
+
+- 목적함수: S(x) = Σ h_i x_i + 0.25 Σ J_ij x_i x_j, 제약 Σx = 6
+  (h = 14개 전략 균등 앙상블 z-score, J = 번호쌍 동시출현 lift z-score, 모두 과거 데이터만 사용)
+- **전수 계산**: C(45,6) = 8,145,060 조합 전부 (약 25ms). 다른 열거 방식과 비교하는 테스트로 검증
+- **양자 어닐링(SQA)**: 경로적분 몬테카를로, Trotter 24 슬라이스, 횡자기장 Γ 3 → 0.001, 64 reads
+- **QAOA**: 상위 14개 번호 부분문제(14큐비트, 가능 상태 3003개), Dicke 초기상태 + 완전그래프 XY 믹서(해밍 무게 보존),
+  INTERP 층별 초기화, CVaR(α=0.5) 목적함수, p=3
+- **Grover 최소값 탐색(Dürr–Høyer)**: 13큐비트(8192개 데이터베이스, 최적해를 무작위 위치에 숨김), BBHT 무작위 반복
+- **walk-forward 검증**: 최근 55회 각각에 대해 그 이전 데이터만으로 QUBO 를 만들고 최적해(=이상적인 양자 장치의 답)의 적중을 셉니다
+
+1~1253회 → 1254회 결과 (4코어 2.3초):
+
+| 방법 | 결과 | 최적해와 일치 |
+|---|---|---|
+| 전수 계산 | 13·18·27·31·34·38 (점수 14.542) | 기준 |
+| 양자 어닐링 | 같은 조합, 64 reads 중 75% 가 최적해 도달 | ✔ |
+| QAOA p=3 | 최빈 측정이 같은 조합, 최적해 확률 33.3% (균등 중첩 0.033% 의 1000배) | ✔ |
+| Grover 최소값 탐색 | 오라클 2330회(고전 8192회)로 같은 조합 | ✔ |
+| walk-forward 55회 | 평균 적중 0.691개 (무작위 0.800, p 단측 0.85) | 우위 없음 |
+
+양자 알고리즘은 **주어진 목적함수의 최적해를 빨리 찾는 방법**일 뿐, 목적함수에 없는 미래 정보를 만들어내지 않습니다.
+walk-forward 결과가 그것을 직접 보여줍니다(1244회에 같은 조합이 4개 적중했지만, 55회 중 한 번이라도 4개 이상이 나올 확률은 7.4%).
+
+QAOA 설계에서 확인한 점: 링 XY 믹서 + 평균값 목적함수는 최적해 확률이 무작위 수준이었고, Dicke 상태가 고유상태인
+완전그래프 XY 믹서로 바꾸자 최적해 확률이 10% 이상으로, CVaR(α=0.5) 를 더하자 33% 로 올라갔습니다.
+
 ## Python 엔진과의 관계
 
 | 항목 | 일치 여부 |
@@ -109,6 +140,7 @@ rust/
 │  ├─ review.rs      # 통계 감사, AI 리뷰 보드 프롬프트, 제안 클램프/적용
 │  ├─ llm.rs         # HF Router(ureq) / Claude Code CLI(하위 프로세스, 타임아웃)
 │  ├─ nulltest.rs    # 영가설 보정
+│  ├─ quantum.rs     # QUBO, 전수 계산, 양자 어닐링, QAOA, Grover 최소값 탐색, walk-forward
 │  ├─ harness.rs     # 에이전트 순차 실행 + 리포트
 │  ├─ output.rs      # CSV/JSON 저장, 콘솔 요약
 │  └─ server.rs      # tiny_http 대시보드 + JSON API
@@ -118,7 +150,7 @@ rust/
 ## 테스트
 
 ```bash
-cd rust && cargo test --release     # 단위 13 + 통합 5
+cd rust && cargo test --release     # 단위 17 + 통합 5
 cd .. && python -m pytest -q        # Python 테스트 + Rust 일치 테스트 (Rust 바이너리가 있을 때)
 ```
 

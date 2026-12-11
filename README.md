@@ -80,6 +80,7 @@ cd rust && cargo build --release && cd ..
 rust/target/release/lotto                      # 전체 하네스
 rust/target/release/lotto run --null-sims 300  # 영가설 보정 포함
 rust/target/release/lotto serve                # http://127.0.0.1:8787
+rust/target/release/lotto quantum              # 양자 계산 방식(어닐링·QAOA·Grover) + 정직한 검증
 ```
 
 자세한 내용: [rust/README.md](rust/README.md)

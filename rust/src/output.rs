@@ -341,3 +341,94 @@ pub fn console_summary(run: &HarnessRun) -> String {
     }
     s
 }
+
+fn fmt_combo(c: &[u8; 6]) -> String {
+    c.iter()
+        .map(|n| format!("{n:>2}"))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
+/// 양자 방식 결과 요약.
+pub fn quantum_summary(r: &crate::quantum::QuantumReport) -> String {
+    let mut s = String::new();
+    let ag = &r.agreement;
+    let yes = |k: &str| {
+        if ag[k].as_bool() == Some(true) {
+            "일치"
+        } else {
+            "불일치"
+        }
+    };
+    let _ = writeln!(
+        s,
+        "\n[{}회 양자 방식 후보]  (데이터 {}~{}회, QUBO 45변수, 해 공간 8,145,060)",
+        r.target_round, r.data_rounds.0, r.data_rounds.1
+    );
+    for (i, f) in r.final_sets.iter().enumerate() {
+        let _ = writeln!(
+            s,
+            "Set {}: {}   (QUBO 점수 {:.3})",
+            i + 1,
+            fmt_combo(&f.numbers),
+            f.score
+        );
+    }
+    let _ = writeln!(
+        s,
+        "\n[1] 전수 계산 바닥상태 (검증 기준): {}  점수 {:.3}",
+        fmt_combo(&r.exact_top[0].numbers),
+        r.exact_top[0].score
+    );
+    for (i, e) in r.exact_top.iter().enumerate().skip(1).take(4) {
+        let _ = writeln!(
+            s,
+            "    {}위 {}  {:.3}",
+            i + 1,
+            fmt_combo(&e.numbers),
+            e.score
+        );
+    }
+    let q = &r.sqa;
+    let _ = writeln!(
+        s,
+        "\n[2] 양자 어닐링(PIMC) {} reads × Trotter {} × {} sweeps, Γ {}→{}, T={}\n    최선 {}  {:.3}  → 바닥상태와 {} (바닥상태 도달률 {:.0}%)",
+        q.reads, q.trotter_slices, q.sweeps, q.gamma_start, q.gamma_end, q.temperature,
+        fmt_combo(&q.best.numbers), q.best.score, yes("sqa_best_equals_ground"), q.ground_state_rate * 100.0
+    );
+    let a = &r.qaoa;
+    let _ = writeln!(
+        s,
+        "\n[3] QAOA {} 큐비트, p={}, Dicke |D({},6)⟩ + 완전그래프 XY 믹서, CVaR α=0.5 (가능 상태 {}개)\n    부분집합 {:?}\n    근사비 {:.3}, 최적해 확률 {:.2}% (균등 중첩 {:.3}% 의 {:.0}배)\n    최빈 측정 {}  {:.3}  → 바닥상태와 {} (부분집합이 바닥상태 포함: {})",
+        a.qubits, a.layers, a.qubits, a.feasible_states, a.subset, a.approximation_ratio, a.p_ground * 100.0,
+        a.p_ground_random * 100.0, a.p_ground / a.p_ground_random, fmt_combo(&a.most_probable.numbers), a.most_probable.score,
+        yes("qaoa_most_probable_equals_ground"), ag["qaoa_subset_contains_ground"]
+    );
+    let g = &r.grover;
+    let _ = writeln!(
+        s,
+        "\n[4] Grover 최소값 탐색(Dürr–Høyer) {} 큐비트, 데이터베이스 {}개 (바닥상태를 무작위 위치에 숨김)\n    오라클 호출 {}회 (고전 전수 {}회), 임계값 갱신 {}회 → {}  {:.3} (DB 내 {}위) → 바닥상태와 {}",
+        g.qubits, g.database_size, g.oracle_queries, g.classical_queries_needed, g.threshold_updates,
+        fmt_combo(&g.found.numbers), g.found.score, g.found_rank_in_database, yes("grover_found_equals_ground")
+    );
+    if let Some(w) = &r.walk_forward {
+        let _ = writeln!(
+            s,
+            "\n[정직한 검증] walk-forward {}회 ({}~{}회): 회차마다 과거만으로 QUBO 를 만들고 바닥상태(=이상적인 양자 최적해)를 예측",
+            w.folds, w.rounds.0, w.rounds.1
+        );
+        let _ = writeln!(
+            s,
+            "    평균 적중 {:.3}개 (무작위 기대 {:.3}) | p 단측 {:.3} 양측 {:.3} | 커플링 없이 field 상위 6개: {:.3}",
+            w.qubo_ground_mean_hits, w.random_expected_hits, w.qubo_ground_p_one_sided, w.qubo_ground_p_two_sided, w.field_only_mean_hits
+        );
+        let _ = writeln!(s, "    적중 분포 0~6개: {:?}", w.hit_distribution);
+    }
+    let _ = writeln!(
+        s,
+        "\n시간(ms): {}",
+        serde_json::Value::Object(r.timings_ms.clone())
+    );
+    let _ = writeln!(s, "주의: {}", r.disclaimer);
+    s
+}

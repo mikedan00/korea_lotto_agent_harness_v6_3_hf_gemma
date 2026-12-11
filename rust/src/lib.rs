@@ -11,6 +11,7 @@ pub mod llm;
 pub mod nulltest;
 pub mod optimizer;
 pub mod output;
+pub mod quantum;
 pub mod review;
 pub mod server;
 pub mod stats;
