@@ -63,6 +63,28 @@ python cli.py --llm --provider hf_api --hf-model "Qwen/Qwen3.5-9B:together"
 python cli.py --no-optimize --backtest 300 --samples 30000
 ```
 
+## 1-1. Google Colab (셀 하나)
+
+`notebooks/colab_one_cell.py` 내용을 Colab 새 노트북의 첫 셀에 붙여넣고 실행하면 됩니다(또는 `notebooks/korea_lotto_v7_colab.ipynb` 업로드).
+프로그램 전체와 기본 데이터가 셀 안에 들어 있고, 폼에서 설정·모델을 고르며, 최신 회차 XLS/CSV 를 업로드할 수 있습니다.
+AI 리뷰 키는 Colab 🔑 보안 비밀(`HF_TOKEN` 또는 `ANTHROPIC_API_KEY`)에 넣습니다. 자세한 내용은 사용 설명서 3-D 를 보세요.
+`notebooks/colab_single_file.py` 와 `lotto_agent_harness_colab.ipynb` 는 v6 시절 파일입니다.
+
+## 1-2. Rust 엔진 (단일 실행 파일 + 웹 대시보드)
+
+`rust/` 에 같은 엔진을 Rust 로 옮긴 판이 있습니다. 전체 실행 0.1초(Python 3.7초), 웹 대시보드 내장,
+그리고 공정 무작위 이력으로 결과를 보정하는 **영가설 보정**(`--null-sims`)이 추가되었습니다.
+
+```bash
+cd rust && cargo build --release && cd ..
+rust/target/release/lotto                      # 전체 하네스
+rust/target/release/lotto run --null-sims 300  # 영가설 보정 포함
+rust/target/release/lotto serve                # http://127.0.0.1:8787
+rust/target/release/lotto quantum              # 양자 계산 방식(어닐링·QAOA·Grover) + 정직한 검증
+```
+
+자세한 내용: [rust/README.md](rust/README.md)
+
 ## 2. Streamlit Cloud 배포
 
 1. GitHub 저장소 연결 → Main file: `app.py`
@@ -78,6 +100,7 @@ python cli.py --no-optimize --backtest 300 --samples 30000
 
 ```bash
 python -m pytest -q
+cd rust && cargo test --release   # Rust 엔진
 ```
 
 누수 방지(fold 점수 = 과거 구간 재계산), 신호를 심은 합성 데이터에서 최적화기가 신호 전략을 찾는지, Claude CLI 명령 구성,

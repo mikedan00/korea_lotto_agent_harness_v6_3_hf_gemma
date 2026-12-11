@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lotto Harness (Rust)</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1d2330;--muted:#667085;--line:#e4e7ec;--accent:#2f6fed;--good:#12805c;--bad:#c4320a;--warn:#b54708;
+--b1:#f5b800;--b2:#2f6fed;--b3:#e5484d;--b4:#8a8f98;--b5:#12a150}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1218;--panel:#171b23;--ink:#e6e9ef;--muted:#98a2b3;--line:#2a303b;--accent:#6b9bff;--good:#3ccb8f;--bad:#ff7a59;--warn:#fdb022}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans KR",sans-serif}
+header{padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+header h1{font-size:17px;margin:0}header small{color:var(--muted)}
+.wrap{display:grid;grid-template-columns:300px 1fr;gap:16px;padding:16px;max-width:1500px;margin:auto}
+main,aside{min-width:0}
+@media(max-width:900px){.wrap{grid-template-columns:1fr;padding:12px 16px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px;min-width:0}
+.card h2{font-size:14px;margin:0 0 10px}label{display:block;font-size:12px;color:var(--muted);margin:8px 0 2px}
+input,select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=checkbox]{width:auto}button{padding:8px 12px;border-radius:7px;border:1px solid var(--accent);background:var(--accent);color:#fff;font:inherit;cursor:pointer;width:100%;margin-top:8px}
+button.sec{background:transparent;color:var(--accent)}button:disabled{opacity:.5;cursor:wait}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.muted{color:var(--muted)}.warn{color:var(--warn)}.bad{color:var(--bad)}.good{color:var(--good)}
+.notice{font-size:12px;color:var(--muted);border-left:3px solid var(--warn);padding:6px 10px;background:var(--bg);border-radius:4px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}.tabs button{width:auto;margin:0;background:transparent;color:var(--ink);border-color:var(--line)}
+.tabs button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.sets{display:flex;flex-direction:column;gap:10px}.set{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ball{width:38px;height:38px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:#fff;text-shadow:0 1px 1px #0005}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kpi{border:1px solid var(--line);border-radius:8px;padding:10px}
+.kpi b{display:block;font-size:20px;overflow-wrap:anywhere}.kpi b.verdict{font-size:15px}.kpi span{font-size:12px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}.tbl{overflow-x:auto}
+.bar{height:10px;background:var(--accent);border-radius:3px}.grid45{display:grid;grid-template-columns:repeat(9,1fr);gap:4px}
+.cell{border-radius:6px;padding:6px 0;text-align:center;font-size:12px;border:1px solid var(--line)}
+.md{white-space:normal}.md h1,.md h2,.md h3{font-size:14px;margin:12px 0 4px}.md pre{white-space:pre-wrap;background:var(--bg);padding:8px;border-radius:6px}
+ul.flags{margin:0;padding-left:18px}.hidden{display:none}#log{font:12px ui-monospace,monospace;color:var(--muted);max-height:120px;overflow:auto;white-space:pre-wrap}
+svg text{fill:var(--muted);font-size:11px}
+</style>
+</head>
+<body>
+<header><h1>Korea Lotto Harness <span id="ver"></span></h1><small>Rust 엔진 · walk-forward 앙상블 · 통계 감사 · 영가설 보정 · AI 리뷰</small></header>
+<div class="wrap">
+<aside>
+ <div class="card">
+  <h2>데이터</h2>
+  <div id="dataInfo" class="muted">불러오는 중…</div>
+  <label>최신 회차 파일 업로드 (CSV=대체, XLS=병합)</label>
+  <input type="file" id="file" accept=".csv,.xls,.html,.htm">
+ </div>
+ <div class="card">
+  <h2>실행 설정</h2>
+  <div class="row2"><div><label>목표 회차</label><input id="target_round" type="number"></div><div><label>세트 수</label><input id="n_sets" type="number" min="1" max="10"></div></div>
+  <div class="row2"><div><label>후보 샘플</label><input id="candidate_samples" type="number" step="1000"></div><div><label>백테스트 창</label><input id="backtest_window" type="number"></div></div>
+  <div class="row2"><div><label>세트 간 최대 중복</label><input id="max_overlap" type="number" min="0" max="5"></div><div><label>seed</label><input id="seed" type="number"></div></div>
+  <div class="row2"><div><label>tune 비율</label><input id="tune_ratio" type="number" step="0.05"></div><div><label>필터 coverage</label><input id="filter_coverage" type="number" step="0.01"></div></div>
+  <div class="row2"><div><label>탐색 온도</label><input id="explore_temperature" type="number" step="0.05"></div><div><label>커버리지 가중</label><input id="coverage_weight" type="number" step="0.05"></div></div>
+  <label>점수 가중치 prob / pair / typical / prime</label>
+  <div class="row2"><input id="sw_prob" type="number" step="0.05"><input id="sw_pair" type="number" step="0.05"></div>
+  <div class="row2" style="margin-top:6px"><input id="sw_typical" type="number" step="0.05"><input id="sw_prime" type="number" step="0.05"></div>
+  <label><input type="checkbox" id="optimize"> 앙상블 최적화</label>
+  <label>영가설 보정 시뮬레이션 수 (0=끄기)</label><input id="null_sims" type="number" value="0" min="0" max="2000" step="50">
+ </div>
+ <div class="card">
+  <h2>AI 리뷰</h2>
+  <label><input type="checkbox" id="llm"> AI 리뷰 보드 실행</label>
+  <label>공급자</label><select id="llm_provider"></select>
+  <div id="hfBox"><label>HF 모델</label><select id="hf_router_model"></select><input id="hf_custom" placeholder="직접 입력 (선택)" style="margin-top:4px"></div>
+  <div id="clBox"><label>Claude 모델</label><select id="claude_model"></select><input id="cl_custom" placeholder="직접 입력 (선택)" style="margin-top:4px"></div>
+  <div id="llmStatus" class="muted" style="margin-top:6px"></div>
+  <button class="sec" id="testBtn">연결 테스트</button>
+ </div>
+ <button id="runBtn">▶ 실행</button>
+ <button class="sec hidden" id="applyBtn">AI 자문 제안 적용 후 재실행</button>
+ <div class="card" style="margin-top:14px"><div id="log">대기 중</div></div>
+</aside>
+<main>
+ <div class="notice">공정추첨에서 모든 6개 조합의 1등 확률은 1/8,145,060 로 같습니다. 이 도구는 당첨을 예측하지 않고, 각 전략이 무작위보다 나은지 정직하게 측정합니다.</div>
+ <div class="tabs" id="tabs" style="margin-top:12px"></div>
+ <div id="views"><div class="card muted">왼쪽에서 설정을 확인하고 실행을 누르세요.</div></div>
+</main>
+</div>
+<script>
+const $=s=>document.querySelector(s);let META=null,LAST=null;
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const f=(v,d=3)=>v==null||isNaN(v)?"–":Number(v).toFixed(d);const sg=(v,d=4)=>v==null?"–":(v>=0?"+":"")+Number(v).toFixed(d);
+const ballColor=n=>n<=10?"var(--b1)":n<=20?"var(--b2)":n<=30?"var(--b3)":n<=40?"var(--b4)":"var(--b5)";
+const ball=n=>`<span class="ball" style="background:${ballColor(n)}">${n}</span>`;
+function log(m){$("#log").textContent=m}
+function md(t){const L=esc(t).split("\n");let h="",inList=false;for(let l of L){let m;
+ if(m=l.match(/^#{1,4}\s+(.*)/)){if(inList){h+="</ul>";inList=false}h+=`<h3>${m[1]}</h3>`;continue}
+ if(m=l.match(/^\s*[-*]\s+(.*)/)){if(!inList){h+="<ul>";inList=true}h+=`<li>${m[1]}</li>`;continue}
+ if(inList){h+="</ul>";inList=false}h+=l.trim()?`<p>${l}</p>`:""}
+ if(inList)h+="</ul>";return h.replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/`([^`]+)`/g,"<code>$1</code>")}
+const FIELDS=["target_round","n_sets","candidate_samples","backtest_window","max_overlap","seed","tune_ratio","filter_coverage","explore_temperature","coverage_weight"];
+function fillForm(c){FIELDS.forEach(k=>$("#"+k).value=c[k]);["prob","pair","typical","prime"].forEach(k=>$("#sw_"+k).value=c.score_weights[k]);$("#optimize").checked=c.optimize}
+function readForm(){const c={};FIELDS.forEach(k=>{const v=$("#"+k).value;if(v!=="")c[k]=Number(v)});
+ c.score_weights={};["prob","pair","typical","prime"].forEach(k=>c.score_weights[k]=Number($("#sw_"+k).value));
+ c.optimize=$("#optimize").checked;c.llm=$("#llm").checked;c.null_sims=Number($("#null_sims").value||0);
+ c.llm_provider=$("#llm_provider").value;c.hf_router_model=$("#hf_custom").value.trim()||$("#hf_router_model").value;
+ c.claude_model=$("#cl_custom").value.trim()||$("#claude_model").value;if(!c.target_round)delete c.target_round;return c}
+function provUI(){const p=$("#llm_provider").value;$("#hfBox").classList.toggle("hidden",p!=="hf_api");$("#clBox").classList.toggle("hidden",p!=="claude_cli");
+ const cl=META.claude_cli;$("#llmStatus").innerHTML=p==="claude_cli"?(cl.found?`<span class="good">Claude CLI 감지: ${esc(cl.version||cl.path)}</span>`:`<span class="warn">Claude CLI 미감지 (로컬에서 claude 설치·로그인 필요)</span>`)
+ :p==="hf_api"?(META.hf_token_set?`<span class="good">HF_TOKEN 설정됨</span>`:`<span class="warn">HF_TOKEN 미설정 (.env 또는 환경변수)</span>`):"LLM 사용 안 함"}
+function dataInfo(d){$("#dataInfo").innerHTML=d.ok?`${d.round_min}~${d.round_max}회 · ${d.rows}개 회차${d.missing?` · <span class="warn">누락 ${d.missing}</span>`:""}<br><span class="muted">${d.files.map(x=>esc(x.split(/[\\/]/).pop())).join(", ")}</span><br>최근: ${d.recent[0].round}회 ${d.recent[0].numbers.join(" ")} + ${d.recent[0].bonus}`:`<span class="bad">${esc(d.error)}</span>`}
+async function init(){META=await (await fetch("/api/meta")).json();$("#ver").textContent="v"+META.version;fillForm(META.config);dataInfo(META.data);
+ $("#llm_provider").innerHTML=META.providers.map(p=>`<option value="${p.id}">${esc(p.label)}</option>`).join("");$("#llm_provider").value=META.config.llm_provider;
+ $("#hf_router_model").innerHTML=META.hf_presets.map(m=>`<option>${esc(m)}</option>`).join("");$("#hf_router_model").value=META.config.hf_router_model;
+ $("#claude_model").innerHTML=META.claude_presets.map(m=>`<option>${esc(m)}</option>`).join("");$("#claude_model").value=META.config.claude_model;
+ if(!Number($("#target_round").value))$("#target_round").value=META.data.ok?META.data.round_max+1:"";provUI();log(`준비됨 · rayon 스레드 ${META.threads}`)}
+$("#llm_provider").onchange=provUI;
+$("#file").onchange=async e=>{const fl=e.target.files[0];if(!fl)return;log("업로드 중…");
+ const r=await (await fetch("/api/upload?name="+encodeURIComponent(fl.name),{method:"POST",body:fl})).json();
+ if(r.ok){dataInfo(r.data);$("#target_round").value=r.data.round_max+1;log(`업로드 완료: ${r.parsed_rows}개 회차 파싱`)}else log("업로드 실패: "+r.error)};
+$("#testBtn").onclick=async()=>{log("연결 테스트 중…");const r=await (await fetch("/api/test-llm",{method:"POST",body:JSON.stringify(readForm())})).json();
+ log(r.ok?`연결 성공 (${r.model}): ${r.content}`:`실패: ${r.error}`)};
+async function run(extra){const body=Object.assign(readForm(),extra||{});$("#runBtn").disabled=true;$("#applyBtn").disabled=true;
+ log(`실행 중… ${body.llm?"(AI 리뷰 포함, 수십 초~수 분)":""}${body.null_sims?` (영가설 ${body.null_sims}회)`:""}`);
+ try{const r=await (await fetch("/api/run",{method:"POST",body:JSON.stringify(body)})).json();LAST=r;render(r);
+  log(`완료 ${f(r.elapsed_ms/1000,2)}s · 산출물 ${esc(r.paths&&r.paths.prediction_result||"")}`)}catch(e){log("오류: "+e)}
+ $("#runBtn").disabled=false;$("#applyBtn").disabled=false}
+$("#runBtn").onclick=()=>run();
+$("#applyBtn").onclick=()=>{const s=LAST&&LAST.llm&&LAST.llm.suggestions;if(!s)return;const c=readForm();
+ for(const[k,v]of Object.entries(s)){if(k==="score_weights")Object.entries(v).forEach(([kk,vv])=>$("#sw_"+kk).value=vv);else if($("#"+k))$("#"+k).value=v}
+ run()};
+const TABS=[["result","최종 결과"],["opt","최적화·감사"],["null","영가설 보정"],["ai","AI 리뷰"],["bt","전략 백테스트"],["num","번호 확률"],["cand","후보"],["agents","에이전트"]];
+function render(r){$("#tabs").innerHTML=TABS.map(([k,l],i)=>`<button data-t="${k}" class="${i?"":"on"}">${l}</button>`).join("");
+ $("#tabs").querySelectorAll("button").forEach(b=>b.onclick=()=>{$("#tabs").querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("hidden",v.dataset.v!==b.dataset.t))});
+ const V={result:vResult(r),opt:vOpt(r),null:vNull(r),ai:vAi(r),bt:vBt(r),num:vNum(r),cand:vCand(r),agents:vAgents(r)};
+ $("#views").innerHTML=TABS.map(([k],i)=>`<div class="view ${i?"hidden":""}" data-v="${k}">${V[k]}</div>`).join("");
+ const s=r.llm&&r.llm.suggestions;$("#applyBtn").classList.toggle("hidden",!(s&&Object.keys(s).length))}
+function vResult(r){if(!r.final_sets)return `<div class="card bad">${esc(JSON.stringify(r.agent_results.map(a=>a.message)))}</div>`;
+ const ho=r.optimization.holdout||{};const a=r.audit||{};const vc=a.verdict==="signal"?"good":a.verdict==="weak_signal"?"warn":"bad";
+ return `<div class="card"><h2>${r.target_round}회 후보 ${r.final_sets.length}세트</h2><div class="sets">${r.final_sets.map((s,i)=>`<div class="set"><b style="width:46px">Set ${i+1}</b>${s.map(ball).join("")}</div>`).join("")}</div></div>
+ <div class="card"><div class="kpis">
+ <div class="kpi"><span>판정</span><b class="verdict ${vc}">${esc(a.verdict)}</b></div>
+ <div class="kpi"><span>holdout edge (nats)</span><b>${sg(ho.edge_nats)}</b><span>95% CI ${sg(ho.edge_ci95&&ho.edge_ci95[0])} ~ ${sg(ho.edge_ci95&&ho.edge_ci95[1])}</span></div>
+ <div class="kpi"><span>holdout 평균 적중 (무작위 0.800)</span><b>${f(ho.mean_hits)}</b><span>p 단측 ${f(ho.hits_p_one_sided)} · 양측 ${f(ho.hits_p_two_sided)}</span></div>
+ <div class="kpi"><span>holdout 구간</span><b>${ho.holdout_folds||0}회차</b><span>${ho.holdout_rounds?ho.holdout_rounds.join("~")+"회":""}</span></div>
+ ${a.null_calibration?`<div class="kpi"><span>영가설 경험적 p (edge)</span><b>${f(a.null_calibration.holdout_edge_empirical_p)}</b><span>${a.null_calibration.sims}회 시뮬레이션</span></div>`:""}
+ </div></div>
+ <div class="card"><h2>최종 세트 상세 <span class="muted">score = c_prob + c_pair + c_typical + c_prime</span></h2><div class="tbl"><table><tr><th>set</th><th>순위</th><th>번호</th><th>score</th><th>c_prob</th><th>c_pair</th><th>c_typical</th><th>c_prime</th><th>합</th><th>홀</th><th>고</th><th>AC</th><th>구간</th></tr>
+ ${r.final_set_details.map(d=>`<tr><td>${d.set}</td><td>${d.score_rank}</td><td>${d.numbers.join(", ")}</td><td>${f(d.score)}</td><td>${f(d.c_prob)}</td><td>${f(d.c_pair)}</td><td>${f(d.c_typical)}</td><td>${f(d.c_prime)}</td><td>${d.metrics.sum}</td><td>${d.metrics.odd}</td><td>${d.metrics.high}</td><td>${d.metrics.ac}</td><td>${d.metrics.zones_used}</td></tr>`).join("")}</table></div></div>
+ <div class="card"><h2>통계 감사 리스크</h2><ul class="flags">${(a.risk_flags||[]).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`}
+function vOpt(r){const o=r.optimization,ho=o.holdout||{},b=ho.baseline_equal_weights||{};const ws=Object.entries(o.weights).sort((x,y)=>y[1]-x[1]);const mx=Math.max(...ws.map(w=>w[1]),1e-9);
+ return `<div class="card"><h2>holdout: 최적화 앙상블 vs 균등 가중치</h2><div class="tbl"><table><tr><th></th><th>edge</th><th>95% CI</th><th>평균 적중</th></tr>
+ <tr><td>최적화 앙상블</td><td>${sg(ho.edge_nats)}</td><td>${sg(ho.edge_ci95&&ho.edge_ci95[0])} ~ ${sg(ho.edge_ci95&&ho.edge_ci95[1])}</td><td>${f(ho.mean_hits)}</td></tr>
+ <tr><td>균등 가중치</td><td>${sg(b.edge_nats)}</td><td>${sg(b.edge_ci95&&b.edge_ci95[0])} ~ ${sg(b.edge_ci95&&b.edge_ci95[1])}</td><td>${f(b.mean_hits)}</td></tr>
+ <tr><td>차이 (앙상블−균등)</td><td>${sg(ho.ensemble_minus_equal_edge)}</td><td>${sg(ho.ensemble_minus_equal_edge_ci95&&ho.ensemble_minus_equal_edge_ci95[0])} ~ ${sg(ho.ensemble_minus_equal_edge_ci95&&ho.ensemble_minus_equal_edge_ci95[1])}</td><td>${sg(ho.ensemble_minus_equal_hits,3)}</td></tr></table></div>
+ <p class="muted">tune edge ${sg(o.tune_edge_nats)} · β 튜닝 ${f(o.beta_tuned)} → 최종 ${f(o.beta)} ${o.shrunk_to_uniform?'<span class="warn">(holdout 실패로 수축)</span>':""} · tune ${o.tune_folds} / holdout ${o.holdout_folds} fold</p></div>
+ <div class="card"><h2>앙상블 가중치</h2><table>${ws.map(([k,v])=>`<tr><td>${k}</td><td style="width:60%"><div class="bar" style="width:${v/mx*100}%"></div></td><td>${f(v)}</td></tr>`).join("")}</table></div>
+ <div class="card"><h2>학습형 구조 필터 (과거 당첨조합 결합 통과율 ${f(r.filters._joint_pass_rate.value)})</h2><div class="tbl"><table><tr><th>지표</th><th>하한</th><th>상한</th><th>평균</th><th>통과율</th></tr>
+ ${Object.entries(r.filters).filter(([k])=>!k.startsWith("_")).map(([k,v])=>`<tr><td>${k}</td><td>${v.low}</td><td>${v.high}</td><td>${f(v.mean,2)}</td><td>${f(v.pass_rate)}</td></tr>`).join("")}</table></div></div>`}
+function hist(xs,real,lab){if(!xs.length)return"";const lo=Math.min(...xs,real),hi=Math.max(...xs,real),B=30,w=(hi-lo)/B||1;const c=Array(B).fill(0);xs.forEach(x=>c[Math.min(B-1,Math.floor((x-lo)/w))]++);
+ const mx=Math.max(...c),W=560,H=150,bw=W/B,rx=(real-lo)/(hi-lo||1)*W;
+ return `<svg viewBox="0 0 ${W} ${H+24}" style="width:100%;max-width:640px">${c.map((v,i)=>`<rect x="${i*bw+1}" y="${H-v/mx*H}" width="${bw-2}" height="${v/mx*H}" fill="var(--accent)" opacity=".55"/>`).join("")}
+ <line x1="${rx}" x2="${rx}" y1="0" y2="${H}" stroke="var(--bad)" stroke-width="2"/><text x="${Math.min(rx+4,W-80)}" y="12">실제 ${f(real,4)}</text>
+ <text x="0" y="${H+16}">${f(lo,4)}</text><text x="${W-60}" y="${H+16}">${f(hi,4)}</text><text x="${W/2-40}" y="${H+16}">${esc(lab)}</text></svg>`}
+function vNull(r){const n=r.null_calibration;if(!n)return `<div class="card muted">영가설 보정을 켜려면 왼쪽 "영가설 보정 시뮬레이션 수"를 100~500 으로 두고 실행하세요.<br>공정 무작위로 합성한 이력에 같은 파이프라인(캐싱→최적화→holdout)을 돌려, 실제 결과가 "신호 없음" 분포의 어디에 있는지 봅니다.</div>`;
+ const S=r.null_samples||[];const row=(l,d)=>`<tr><td>${l}</td><td>${f(d.real,4)}</td><td>${f(d.null_mean,4)}</td><td>${f(d.null_p05,4)} ~ ${f(d.null_p95,4)}</td><td><b>${f(d.empirical_p)}</b></td></tr>`;
+ return `<div class="card"><h2>영가설 보정 (${n.sims}회, ${f(n.elapsed_ms/1000,1)}s)</h2><p>${esc(n.interpretation)}</p>
+ <div class="tbl"><table><tr><th>지표</th><th>실제</th><th>null 평균</th><th>null 5%~95%</th><th>경험적 p</th></tr>${row("holdout edge",n.holdout_edge)}${row("holdout 평균 적중",n.holdout_hits)}${row("최소 전략 p (낮을수록 극단)",n.min_strategy_p)}</table></div></div>
+ <div class="card"><h2>holdout edge 영가설 분포</h2>${hist(S.map(s=>s.holdout_edge),n.holdout_edge.real,"holdout edge (nats)")}</div>
+ <div class="card"><h2>holdout 평균 적중 영가설 분포</h2>${hist(S.map(s=>s.holdout_hits),n.holdout_hits.real,"평균 적중")}</div>`}
+function vAi(r){const l=r.llm;if(!l)return `<div class="card muted">AI 리뷰를 켜고 실행하세요. 분석가 → 비평가(JSON) → 최적화 자문(JSON, 허용 범위로 클램프) 순서로 진행합니다.</div>`;
+ if(!l.ok)return `<div class="card warn">${esc(l.error)}</div>`;const st=l.steps||{};
+ return `<div class="card"><h2>${esc(l.provider)} / ${esc(l.model)} <span class="muted">비용 $${f(l.total_cost_usd,4)}</span></h2></div>
+ <div class="card md"><h2>분석가</h2>${md(st.analyst&&st.analyst.content||"")}</div>
+ <div class="card"><h2>비평가</h2><pre style="white-space:pre-wrap">${esc(JSON.stringify(l.critic,null,1))}</pre></div>
+ <div class="card"><h2>최적화 자문 (적용 가능 제안)</h2><pre style="white-space:pre-wrap">${esc(JSON.stringify(l.suggestions,null,1))}</pre><pre class="muted" style="white-space:pre-wrap">${esc(JSON.stringify(l.advisor&&{rationale:l.advisor.rationale,next_experiments:l.advisor.next_experiments},null,1))}</pre></div>`}
+function vBt(r){return `<div class="card"><h2>전략별 walk-forward 백테스트 (무작위 기대 적중 0.800)</h2><div class="tbl"><table><tr><th>전략</th><th>fold</th><th>평균 적중</th><th>≥2</th><th>≥3</th><th>ll_edge</th><th>z</th><th>p 단측</th><th>p 양측</th><th>p Bonf</th></tr>
+ ${r.backtest_summary.map(s=>`<tr><td>${s.strategy}</td><td>${s.folds}</td><td>${f(s.mean_hits)}</td><td>${f(s.hit_ge_2_rate)}</td><td>${f(s.hit_ge_3_rate)}</td><td class="${s.ll_edge>0?"good":"bad"}">${sg(s.ll_edge)}</td><td>${sg(s.z_score,2)}</td><td>${f(s.p_value)}</td><td>${f(s.p_two_sided)}</td><td>${f(s.p_bonferroni)}</td></tr>`).join("")}</table></div></div>`}
+function vNum(r){const by={};r.number_scores.forEach(n=>by[n.number]=n);const ps=r.number_scores.map(n=>n.prob_vs_uniform),lo=Math.min(...ps),hi=Math.max(...ps);
+ return `<div class="card"><h2>번호별 앙상블 확률 (균등=1.000 대비)</h2><div class="grid45">${Array.from({length:45},(_,i)=>{const n=by[i+1],t=(n.prob_vs_uniform-lo)/((hi-lo)||1);
+ return `<div class="cell" style="background:color-mix(in srgb,var(--accent) ${Math.round(t*70)}%,transparent)" title="z=${f(n.ensemble_z)}"><b>${i+1}</b><br>${f(n.prob_vs_uniform)}</div>`}).join("")}</div>
+ <p class="muted">β가 작으면 모든 번호가 1.000 근처에 모입니다 (holdout 에서 우위가 확인되지 않으면 수축됨).</p></div>`}
+function vCand(r){return `<div class="card"><h2>후보 상위 100 / 전체 ${r.candidate_count}</h2><div class="tbl"><table><tr><th>번호</th><th>score</th><th>c_prob</th><th>c_pair</th><th>c_typ</th><th>c_prime</th><th>합</th><th>홀</th><th>고</th><th>AC</th></tr>
+ ${r.top_candidates.map(c=>`<tr><td>${c.numbers.join(", ")}</td><td>${f(c.score)}</td><td>${f(c.c_prob)}</td><td>${f(c.c_pair)}</td><td>${f(c.c_typical)}</td><td>${f(c.c_prime)}</td><td>${c.metrics.sum}</td><td>${c.metrics.odd}</td><td>${c.metrics.high}</td><td>${c.metrics.ac}</td></tr>`).join("")}</table></div></div>`}
+function vAgents(r){return `<div class="card"><h2>에이전트 실행 기록</h2><div class="tbl"><table><tr><th>에이전트</th><th>역할</th><th>상태</th><th>시간(ms)</th><th style="text-align:left">메시지</th></tr>
+ ${r.agent_results.map(a=>`<tr><td>${a.name}</td><td>${esc(a.role)}</td><td class="${a.status==="ok"?"good":a.status==="error"?"bad":"warn"}">${a.status}</td><td>${f(a.elapsed_ms,1)}</td><td style="text-align:left;white-space:normal">${esc(a.message)}</td></tr>`).join("")}</table></div>
+ <p class="muted">파이프라인 단계별 시간(ms): ${esc(JSON.stringify(r.timings_ms))}</p></div>`}
+init();
+</script>
+</body>
+</html>
